@@ -7,6 +7,15 @@ const config: NextConfig = {
   // Sayfalar statik; /_next/image ucu kullanılmıyor. unoptimized tek başına Vercel'deki ucu
   // kapatmıyor; boş izin listeleri hiçbir kaynağın dönüştürülmesine izin vermez.
   images: { unoptimized: true, localPatterns: [], remotePatterns: [] },
+  // Dosya adlarında içerik hash'i var; font değişirse ad da değişir.
+  async headers() {
+    return [
+      {
+        source: '/assets/fonts/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+    ];
+  },
   async rewrites() {
     return {
       // Next, public/ altından dizin index'i sunmaz. Slash'lı ve slash'sız adres bugünkü canlı
