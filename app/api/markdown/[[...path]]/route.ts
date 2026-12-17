@@ -8,8 +8,11 @@ const BLOCKED = /^\/(api|admin|studio|_next)(\/|$)/
 
 const NOISE = [
   'script', 'style', 'noscript', 'svg', 'template', 'iframe', 'form', 'nav', 'dialog',
-  '[role="dialog"]', '[hidden]', '[id*="cookie"]', '[class*="cookie"]', '[id*="consent"]', '[class*="consent"]',
+  '[role="dialog"]', '[hidden]', '[aria-hidden="true"]',
+  '[id*="cookie"]', '[class*="cookie"]', '[id*="consent"]', '[class*="consent"]',
 ].join(',')
+
+const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 const nhm = new NodeHtmlMarkdown({ keepDataImages: false, useLinkReferenceDefinitions: false })
 
@@ -37,14 +40,25 @@ export async function GET(req: Request, { params }: { params: Promise<{ path?: s
   const doc = parse(await res.text())
   const title = doc.querySelector('title')?.text.trim()
   const description = doc.querySelector('meta[name="description"]')?.getAttribute('content')?.trim()
-  const canonical = doc.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? finalUrl.href
+  // Göreli canonical çözülür; yerel geliştirmede site URL env'i localhost olduğunda isteğin adresi kullanılır.
+  const rawCanonical = doc.querySelector('link[rel="canonical"]')?.getAttribute('href')
+  const canonicalUrl = rawCanonical ? new URL(rawCanonical, finalUrl) : finalUrl
+  const canonical = /^(localhost|127\.0\.0\.1)$/.test(canonicalUrl.hostname) ? finalUrl.href : canonicalUrl.href
 
   // <main> yoksa body'deki site header/footer'ı da atılır; <main> içindeki <header> sayfa başlığını taşıyabilir.
   const main = doc.querySelector('main')
   const root = main ?? doc.querySelector('body') ?? doc
   root.querySelectorAll(main ? NOISE : `${NOISE},header,footer`).forEach((el) => el.remove())
-  // Başlıklardaki <br> satır kırılımı Markdown'da kelimeleri birleştirmesin.
-  root.querySelectorAll('h1 br,h2 br,h3 br,h4 br,h5 br,h6 br').forEach((el) => el.replaceWith(' '))
+  // Kayan bantlar aynı metni tekrar tekrar taşır; her öğe bir kez, tek satır olarak kalır.
+  root.querySelectorAll('[role="marquee"],[class*="marquee"]').forEach((el) => {
+    const items = [...new Set(el.querySelectorAll('*').filter((c) => !c.childNodes.some((n) => n.nodeType === 1)).map((c) => c.text.trim()))]
+    el.set_content(`<p>${escape(items.filter((t) => /[\p{L}\p{N}]/u.test(t)).join(' · '))}</p>`)
+  })
+  // Başlıktaki satır kırılımı (<br> ya da CSS ile blok yapılmış span) Markdown'da kelimeleri birleştirmesin.
+  root.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((h) => {
+    h.querySelectorAll('br').forEach((el) => el.replaceWith(' '))
+    h.childNodes.forEach((n) => n.nodeType === 1 && (n as typeof h).insertAdjacentHTML('afterend', ' '))
+  })
 
   const body = nhm.translate(root.innerHTML).replace(/\n{3,}/g, '\n\n').trim()
 
