@@ -22,6 +22,13 @@ const config: NextConfig = {
       // davranıştaki gibi ikisi de 200 döner. Slash yönlendirmesi burada yapılmaz: redirects()
       // sonsuz döngüye girer, proxy ise bu sayfaları her istekte fonksiyondan geçirir.
       beforeFiles: [
+        // AI agent'lar `Accept: text/markdown` ile sayfanın Markdown sürümünü alır (bkz. api/markdown).
+        // Koşul başlıkta olduğu için normal ziyaretler fonksiyondan geçmez.
+        {
+          source: '/:path((?!api|_next|assets).*)',
+          has: [{ type: 'header', key: 'accept', value: '.*text/markdown.*' }],
+          destination: '/api/markdown/:path',
+        },
         { source: '/', destination: '/index.html' },
         { source: '/programlar', destination: '/programlar/index.html' },
         { source: '/programlar/', destination: '/programlar/index.html' },
